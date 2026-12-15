@@ -1,0 +1,11 @@
+results/
+__pycache__/
+*.log
+*.npz
+*.ulg
+*.dll
+*.bin
+*.pkl
+*.csv
+!scores.csv
+!wall_angles.csv

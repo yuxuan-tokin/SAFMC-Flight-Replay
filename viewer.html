@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SAFMC • Flight replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#172d40;font:15px system-ui}main{max-width:1150px;margin:auto;padding:22px}header,.row,.tools,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.row{justify-content:space-between}small{letter-spacing:2px;font-weight:700;color:#14796b}h1{margin:3px 0;font-size:28px}h2{font-size:18px;margin:0}p{margin:6px 0;line-height:1.5;color:#486075}button,select{font:inherit;font-weight:600;background:white;color:inherit;padding:8px 13px;border:1px solid #c9d6df;border-radius:7px}button{cursor:pointer;background:#0e5b55;color:white;min-width:85px}article,.tools{padding:14px;background:white;border:1px solid #dce4eb;border-radius:12px}input{accent-color:#128677}#seek{flex:1;min-width:140px}output{font-variant-numeric:tabular-nums}section{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}canvas{width:100%;display:block}label{font-weight:600;cursor:pointer}.legend{margin:12px 0;font-size:14px;gap:17px}.bar{display:flex;height:12px;border-radius:4px;overflow:hidden;margin:9px 0}.info{font-size:13px;color:#435870}.info b{color:#17324c}.tag{font-size:12px;background:#edf4f8;border-radius:5px;padding:4px 7px}#hist{cursor:crosshair;margin:10px 0}.tools{margin-top:14px}#summary{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin:14px 0}#summary b{display:block}#summary span{font-size:13px}footer{font-size:13px;color:#4d6678;margin-top:12px} @media(max-width:740px){main{padding:10px}section,#summary{grid-template-columns:1fr}.tools{gap:5px}}
+</style>
+<main><header><div><small>SAFMC &nbsp; / &nbsp; MODE A &nbsp; / &nbsp; RECORDED FLIGHTS</small><h1>Flight replay · __CASE__</h1></div>
+<select id="flight" aria-label="Flight"><option value="0">Flight 39 · Drone 0</option><option value="1" selected>Flight 40 · Drone 1</option></select></header>
+<p>Two flights of the same aircraft replayed as peers. Both receive scans. Only Drone 1 matches against its peer.</p>
+<div class="tools"><button id="play">Replay</button><input aria-label="Elapsed time" id="seek" type="range" min="0" step="1"><output id="timer"></output><select id="rate" aria-label="Speed"><option>1×</option><option selected>4×</option><option>10×</option></select><button id="end">End</button></div>
+<div class="legend"><label style="color:#00836b"><input id="truth" type="checkbox" checked> Vicon</label><label style="color:#246cb0"><input id="raw" type="checkbox"> Raw PX4</label><label style="color:#7548cc"><input id="px" type="checkbox" checked> SLAM input</label><label style="color:#dc541a"><input id="slam" type="checkbox" checked> SLAM nodes</label><label><input id="walls" type="checkbox" checked> Room sketch</label><label><input id="map" type="checkbox" checked> ■ Occupied <span style="color:#498ca5">▧ Free</span></label></div>
+<section><article><div class="row"><h2>Independent</h2><span class="tag">Own scans</span></div><canvas width="1100" height="868" id="solo"></canvas><div class="info" id="soloStats"></div></article>
+<article><div class="row"><h2>Collaborative</h2><span class="tag">Reliable gossip</span></div><canvas width="1100" height="868" id="group"></canvas><div class="info" id="groupStats"></div></article></section>
+<article><div class="row"><h2>Obstacle points per node</h2><span id="detail"></span></div>
+<canvas id="hist" width="2100" height="154"></canvas><div class="info">Select a bar to inspect a node. <b style="color:#be593a">Orange</b> marks fewer than 15 points, below the ICP minimum. Tiny bars mark zero. Vertical ticks mark scheduled optimization.</div>
+<div id="summary"></div><p id="explain"></p></article>
+<footer>Totals cover all 64 nodes. Jump correction is off. Raw PX4 and SLAM input overlap. A grid square spans 1 m. Time starts at the first recorded armed state. The displays update after node collection and a short transfer window. Gaps in Vicon indicate missing or filtered tracking. Headings depend on the scenario. See README for the three assumptions. The measured sketch omits a recess. Use this for visual comparison only.</footer></main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id), max=data.group[1].at(-1).sample;
+let t=max,playing=false,last=0;
+$('seek').max=max;
+function line(c,pts,color,w,dash=[]){
+ c.beginPath();c.strokeStyle=color;c.lineWidth=w;c.setLineDash(dash);
+ for(let p of pts)c.lineTo(...p);c.stroke();c.setLineDash([])
+}
+function dot(c,p,r,color){c.fillStyle=color;c.beginPath();c.arc(...p,r,0,7);c.fill()}
+function draw(mode,i,f){
+ let c=$(mode).getContext('2d'),run=data[mode][i],s=run.findLast(x=>x.sample<=t);
+ c.fillStyle='#fff';c.fillRect(0,0,1100,868);
+ let xy=([x,y])=>[550+(y-3.75)*88,434-(x-3.25)*88]
+ if(s&&$('map').checked)for(let [start,n,v] of s.grid){
+ c.fillStyle=v==1?'#d8edf4':'#16334b';
+ while(n>0){let k=Math.min(n,640-start%640),[x,y]=xy([(Math.floor(start/640)-319)/20,(start%640-320)/20]);c.fillRect(x,y,k*4.4+.4,4.8);start+=k;n-=k}}
+ for(let j=-2;j<=10;j++){line(c,[xy([-1.5,j]),xy([8,j])],'#728eaa30',1);line(c,[xy([j,-2]),xy([j,9.5])],'#728eaa30',1)}
+ if($('walls').checked)for(let w of data.walls)line(c,w.map(xy),'#647682',3,[10,6])
+ function path(rows,color,w){
+ let pts=[],before=-1;
+ for(let [time,x,y] of rows){if(time>t/1000)break;
+ if(time-before>.25){line(c,pts,color,w);pts=[]}
+ pts.push(xy([x,y]));before=time}
+ line(c,pts,color,w);if(pts.length==1)dot(c,pts[0],2,color);
+ if(pts.length&&t/1000-before<.2)dot(c,pts.at(-1),7,color)
+ }
+ if($('truth').checked)for(let seg of f.truth)path(seg,'#009477',6)
+ if($('raw').checked)path(f.raw,'#246cb0',5)
+ if($('px').checked)path(f.px,'#8251dc',4)
+ if(s&&$('slam').checked){let pts=s.poses.map(xy);line(c,pts,'#ed6025',3);for(let p of pts)dot(c,p,4,'#ed6025');dot(c,pts.at(-1),9,'#ed6025')}
+ let pg=run.findLast(x=>x.sample<=t&&x.commit===1)
+ $(mode+'Stats').innerHTML=s?'<b>'+s.occupied+' occupied · '+s.free.toLocaleString()+' free</b> &nbsp; '+s.poses.length+' nodes<br>'+(pg?'Last PGO at node '+(pg.poses.length-1)+' · '+pg.local+' local loops · '+pg.peer+' peer matches':'Waiting for first optimization'):'Waiting for first scan'
+}
+function bar(title,values,txt){
+ let sum=values.reduce((a,v)=>a+v[0],0);
+ return '<div><b>'+title+'</b><div class="bar">'+values.map(([n,color])=>'<div style="background:'+color+';width:'+100*n/sum+'%"></div>').join('')+'</div><span>'+txt+'</span></div>'
+}
+function update(){
+ let i=+$('flight').value,f=data.flights[i],h=f.info;
+ $('timer').textContent=(t/1000).toFixed(2)+' / '+(max/1000).toFixed(2)+' s';$('seek').value=t;
+ $('play').textContent=playing?'Pause':t===max?'Replay':'Play'
+ for(let m of ['solo','group'])draw(m,i,f)
+ let idx=data.solo[i].findLastIndex(x=>x.sample<=t),n=f.nodes[idx];
+ $('detail').textContent=n?'N'+idx+' · '+n.hits+' hits · '+n.projected+'/40 frames used · '+n.stale+' stale':'Collecting node 0'
+ let c=$('hist').getContext('2d'),w=2100/64;c.clearRect(0,0,2100,154);
+ let scale=125/Math.max(...f.nodes.map(x=>x.hits))
+ f.nodes.forEach((x,k)=>{let a=k*w,b=Math.max(5,x.hits*scale);if(k==idx){c.fillStyle='#f5d894';c.fillRect(a,0,w,154)}
+ c.fillStyle=x.hits<15?'#cf663d':'#188e83';c.fillRect(a+4,148-b,w-8,b);
+ if((k+1)%5==0){c.fillStyle='#415469';c.fillRect(a+w/2,0,4,13)}})
+ let tot=h.nodes*40,cols=h.projected*8,all=cols*8,other=tot-h.projected-h.stale;
+ $('summary').innerHTML=bar('1  ·  Sensor frames',[[h.projected,'#13897e'],[h.stale,'#d78042'],[other,'#a3b1bf']],h.projected+' projected · '+h.stale+' stale · '+other+' other exclusions')+
+ bar('2  ·  Zones within those frames',[[all-h.outside_band,'#13897e'],[h.outside_band,'#9fb0bd']],(all-h.outside_band).toLocaleString()+' in band · '+h.outside_band.toLocaleString()+' outside ±10°')+
+ bar('3  ·  Columns after grouping',[[h.hits,'#13897e'],[h.clear_column,'#8cc6dc'],[h.too_few+h.spread,'#a3b1bf']],h.hits+' hits · '+h.clear_column+' clear · '+(h.too_few+h.spread)+' unknown')
+ $('explain').textContent=h.under_two_directions+' of '+cols.toLocaleString()+' columns had fewer than two directions inside ±10°. In '+h.potential_shortfall+' columns, the angle filter left fewer than two usable hits despite at least two in-range returns across all rows. Those returns may see different surfaces.'
+}
+function stop(){playing=false;update()}
+$('play').onclick=()=>{if(playing)return stop();if(t==max)t=0;playing=true;last=performance.now();update()}
+function step(now){if(playing&&now-last>=33){t=Math.min(max,t+Math.round((now-last)*parseInt($('rate').value)));last=now;if(t===max)playing=false;update()}requestAnimationFrame(step)}
+$('end').onclick=()=>{t=max;stop()};$('seek').oninput=e=>{t=+e.target.value;stop()}
+$('hist').onclick=e=>{t=data.solo[+$('flight').value][Math.min(63,Math.floor(64*e.offsetX/e.target.clientWidth))].sample;stop()}
+document.querySelectorAll('select,input[type=checkbox]').forEach(el=>el.onchange=update);update();requestAnimationFrame(step)
+</script></html>

@@ -8,16 +8,18 @@ We fixed the heading before each run and kept the same Vicon samples for scoring
 
 | Assumption | Flight | Heading | Raw PX4 | Independent SLAM | Collaborative SLAM |
 |---|---:|---:|---:|---:|---:|
-| Both face +X | 39 | 0° | 36.77 | 24.45 | 24.45 |
-| Both face +X | 40 | 0° | 81.59 | 62.38 | 57.12 |
-| Wall estimate | 39 | 0° | 36.77 | 24.45 | 24.45 |
-| Wall estimate | 40 | +2.5° | 56.49 | 38.25 | 22.00 |
-| Dataset fit | 39 | 3.68° | 43.79 | 55.16 | 55.16 |
-| Dataset fit | 40 | 9.14° | 39.27 | 37.64 | 85.58 |
+| zero | 39 | 0.0 | 36.773 | 28.857 | 28.857 |
+| zero | 40 | 0.0 | 81.593 | 61.124 | 25.701 |
+| wall | 39 | 0.0 | 36.773 | 28.857 | 28.857 |
+| wall | 40 | 2.5 | 56.485 | 35.284 | 24.888 |
+| fitted | 39 | 3.68 | 43.794 | 62.636 | 62.636 |
+| fitted | 40 | 9.14 | 39.265 | 44.62 | 57.399 |
 
-Sharing helped flight 40 in two scenarios and hurt it in the third. The active peer constraints at the last solve numbered 12, 24 and 28 respectively. A higher count alone cannot establish that a match is accurate. Flight 39 has the same estimated trajectory in both modes because it is the reference.
+Primary comparison uses zero for both headings. Wall and fitted are sensitivity tests. The fitted test rotates Flight 39 too. Frame expiry 100 ms, peer fit 4 cm.
 
-[All scores](scores.csv) include the number of occupied and free cells. The shared grids matched on both peers. They covered 52.41, 52.84 and 52.27 m² respectively at 5 cm resolution. Vicon tracks position. The hand-measured room sketch omits a left-wall recess 1.11 m long and 0.18 m deep. Coverage does not establish wall accuracy.
+Sharing helped flight 40 in two scenarios and hurt it in the third. The active peer constraints at the last solve numbered 16, 15 and 14 respectively. A higher count alone cannot establish that a match is accurate. Flight 39 has the same estimated trajectory in both modes because it is the reference.
+
+[All scores](scores.csv) include the number of occupied and free cells. The shared grids matched on both peers. They covered 53.05, 52.99 and 52.80 m² respectively at 5 cm resolution. Vicon tracks position. The hand-measured room sketch omits a left-wall recess 1.11 m long and 0.18 m deep. Coverage does not establish wall accuracy.
 
 ## Where did 2.5° come from?
 
@@ -52,7 +54,7 @@ git clone https://github.com/yuxuan-tokin/SAFMC_SWARM_SLAM.git
 git clone https://github.com/yuxuan-tokin/SAFMC-3D.git
 git clone https://github.com/yuxuan-tokin/SAFMC-Flight-Replay.git
 cd SAFMC-Flight-Replay
-git -C ../SAFMC_SWARM_SLAM checkout --detach eb8c2902fee89118b970a847c339c5bd38a87dfd
+git -C ../SAFMC_SWARM_SLAM checkout --detach 7b34e73d47003e1d631d6deea1efc6e50572e9e0
 git -C ../SAFMC-3D checkout --detach "$(cat sim-revision.txt)"
 python -m pip install numpy pandas
 export DRONE8_DATA=/path/to/drone8_flight_dataset_20261211
@@ -62,6 +64,6 @@ python run.py
 
 In PowerShell use Get-Content sim-revision.txt for the simulation revision and set $env:DRONE8_DATA to the dataset path. The runner checks both revisions. Open results/zero/replay.html, results/wall/replay.html or results/fitted/replay.html in a browser to compare final maps or play the timeline.
 
-The Windows run used firmware eb8c290 and simulation e6c11bf. The simulation supplies the C host and radio scheduler. The firmware supplies the SLAM implementation.
+The Windows run used firmware 7b34e73 and simulation 74774e1. The simulation supplies the C host and radio scheduler. The firmware supplies the SLAM implementation.
 
 Keep generated viewers, telemetry, logs and recording files local. Only code and aggregate measurements are versioned.
